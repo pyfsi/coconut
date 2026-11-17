@@ -16,6 +16,7 @@ solver_load_cmd_dict = {
         'kratos_structure.v94': 'ml Kratos/9.4.5-Anaconda3-2023.09-Python-3.11',
         'openfoam_org.v10': 'ml OpenFOAM/10-foss-2023a && source $FOAM_BASH',
         'openfoam_org.v11': 'ml OpenFOAM/11-foss-2023a && source $FOAM_BASH',
+        'openfoam_org.v14': 'ml OpenFOAM/14-foss-2026.1 && source $FOAM_BASH',
         'openfoam_esi.v2312': 'ml OpenFOAM/v2312-foss-2023a && source $FOAM_BASH',
         'abaqus.v2023': 'ml intel/2022b && ml ABAQUS/2023',
         'abaqus.v2024': 'ml intel/2022b && ml ABAQUS/2024',
@@ -36,6 +37,7 @@ solver_load_cmd_dict = {
         'kratos_structure.v94': 'export OMP_PROC_BIND=TRUE',  # needs to be FALSE in job script, but TRUE for Kratos
         'openfoam_org.v10': 'ml OpenFOAM/10-foss-2023a; source $FOAM_BASH',
         'openfoam_org.v11': 'ml OpenFOAM/11-foss-2023a; source $FOAM_BASH',
+        'openfoam_org.v14': 'ml OpenFOAM/14-foss-2026.1 && source $FOAM_BASH',
         'openfoam_esi.v2312': 'ml OpenFOAM/v2312-foss-2023a && source $FOAM_BASH',
     },
     'hortense': {

@@ -1,5 +1,4 @@
 #include "fixedValuePointPatchField.H"
-#include "pointFields.H"
 
 void ApplyFSIPointDisplacement(fvMesh& mesh, word boundary_name)
 {
@@ -25,7 +24,7 @@ void ApplyFSIPointDisplacement(fvMesh& mesh, word boundary_name)
 
     pointVectorField& pointDispTmp = const_cast<pointVectorField&>(pointDispTmp_);
 
-    label patchWallID = mesh.boundary().findIndex(boundary_name);
+    label patchWallID = mesh.boundaryMesh().findPatchID(boundary_name);
     vectorField& patchpointDispTmp = refCast<vectorField>(pointDispTmp.boundaryFieldRef()[patchWallID]);
 
     // Overwrite the nodes on the interface directly
