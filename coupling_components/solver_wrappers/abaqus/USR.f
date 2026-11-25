@@ -72,14 +72,14 @@ C==============================================================================
 
       RETURN
       END
-     
+
 C==============================================================================
 C======================== READDATA SUBROUTINE =================================
 C==============================================================================
       SUBROUTINE READDATA(KSTEP)
-      
+
       IMPLICIT NONE
-     
+
       INTEGER D,N,S
       PARAMETER (D = |dimension|)
       PARAMETER (N = |arraySize|)
@@ -123,13 +123,13 @@ C==============================================================================
       UNIT_ELEM = 101
 
       DO R = 1,S
-         WRITE(FILENAME,'(A,A,A,I0,A)') 
+         WRITE(FILENAME,'(A,A,I0,A,I0,A)')
      &      '|PWD|',
-     &      '/|CSM_dir|/CSM_Time0',
-     &      'Surface',(R-1),'Elements.dat'
+     &      '/|CSM_dir|/CSM_Time',
+     &      (KSTEP-1),'Surface',(R-1),'Elements.dat'
 
          OPEN(UNIT=UNIT_ELEM,FILE=FILENAME,STATUS='OLD')
-      
+
          READ(UNIT_ELEM,FMT_ELEM,IOSTAT=IOS) OP(:,R)
          IF (IOS < 0) THEN
             CALL STDB_ABQERR(-3,'USR-error: problem while opening')
@@ -145,15 +145,15 @@ C==============================================================================
          END DO
          CLOSE(UNIT_ELEM)
       END DO
-      
+
       DO R = 1,S
-         WRITE(FILENAME,'(A,A,I0,A,I0,A,I0,A)') 
+         WRITE(FILENAME,'(A,A,I0,A,I0,A,I0,A)')
      &      '|PWD|',
      &      '/|CSM_dir|/CSM_Time',
      &      KSTEP,'Surface',(R-1),'Cpu',ID,'Input.dat'
 
          OPEN(UNIT=UNIT_LOAD,FILE=FILENAME,STATUS='OLD')
-      
+
          READ(UNIT_LOAD,'(I)',IOSTAT=IOS) M(R)
          IF (IOS < 0) THEN
             CALL STDB_ABQERR(-3,'USR-error: problem while opening')
@@ -171,13 +171,13 @@ C==============================================================================
          CLOSE(UNIT_LOAD)
 
 #if RAMP
-         WRITE(FILENAME,'(A,A,I0,A,I0,A,I0,A)') 
+         WRITE(FILENAME,'(A,A,I0,A,I0,A,I0,A)')
      &      '|PWD|',
      &      '/|CSM_dir|/CSM_Time',
      &      (KSTEP-1),'Surface',(R-1),'Cpu',ID,'Input.dat'
 
          OPEN(UNIT=UNIT_LOAD,FILE=FILENAME,STATUS='OLD')
-      
+
          READ(UNIT_LOAD,'(I)',IOSTAT=IOS) M(R)
          IF (IOS < 0) THEN
             CALL STDB_ABQERR(-3,'USR-error: problem while opening')
@@ -288,7 +288,7 @@ C==============================================================================
 
       RETURN
       END
-      
+
 C==============================================================================
 C======================== UTRACLOAD SUBROUTINE ================================
 C==============================================================================
@@ -366,6 +366,6 @@ C==============================================================================
       ELSE
          T_USER(1) = 1.0
       END IF
-      
+
       RETURN
       END

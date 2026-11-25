@@ -67,7 +67,7 @@ class SolverWrapperAbaqus(SolverWrapper):
             self.mp_out.append(item['model_part'][:idx])
         self.ramp = int(self.settings.get('ramp', 0))  # 0 or 1 required to substitute in user-subroutines (FORTRAN)
         self.n_prestress = int(self.settings.get("n_prestress", 0))
-        self.inc = int(self.settings.get("increment", 10))
+        self.inc = int(self.settings.get("increment", 1))
 
         # environment file parameters
         self.link_sl = None
@@ -428,7 +428,7 @@ class SolverWrapperAbaqus(SolverWrapper):
         if is_save_restart_negative and is_time_passed_save_delay and is_save_time:
             # files from (self.timestep + self.save_restart) may be removed as new restart files are
             # present at current timestep
-            self.remove_files(self.timestep + self.save_restart, + self.n_prestress)
+            self.remove_files(self.timestep + self.save_restart + self.n_prestress)
 
         # empty vault
         for f in self.dir_vault.iterdir():
@@ -441,7 +441,7 @@ class SolverWrapperAbaqus(SolverWrapper):
     def finalize(self):
         super().finalize()
         if self.save_restart == 0 or self.timestep % self.save_restart != 0:  # no files needed for restart
-            self.remove_files(self.timestep)
+            self.remove_files(self.timestep + self.n_prestress)
         self.dir_vault.rmdir()
 
     def check_software(self):
@@ -568,11 +568,12 @@ class SolverWrapperAbaqus(SolverWrapper):
             traction = self.interface_input.get_variable_data(mp_name, 'traction')
             data = np.hstack((pressure, traction[:, :self.dimensions]))
             fmt = (self.dimensions + 1) * '%27.17e'  # format of load input file should be exactly this for USR.f
-            file_name = os.path.join(self.dir_csm, f'CSM_Time{self.timestep}Surface{mp_id}Cpu0Input.dat')
+            shifted_step = self.timestep + self.n_prestress
+            file_name = os.path.join(self.dir_csm, f'CSM_Time{shifted_step}Surface{mp_id}Cpu0Input.dat')
             np.savetxt(file_name, data, fmt=fmt, header=f'{model_part.size}', comments='')
 
             # start of a simulation with ramp, needs an initial load at time 0: set at zero load
-            step_start = self.timestep_start + self.n_prestress
+            shifted_start = self.timestep_start + self.n_prestress
             if self.iteration == 1 and self.timestep == 1 and self.ramp:
-                file_name = os.path.join(self.dir_csm, f'CSM_Time{step_start}Surface{mp_id}Cpu0Input.dat')
+                file_name = os.path.join(self.dir_csm, f'CSM_Time{shifted_start}Surface{mp_id}Cpu0Input.dat')
                 np.savetxt(file_name, data * 0, fmt=fmt, header=f'{model_part.size}', comments='')
