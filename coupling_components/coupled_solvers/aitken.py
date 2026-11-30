@@ -49,7 +49,7 @@ class CoupledSolverAITKEN(CoupledSolver):
         if self.added:
             # Aitken relaxation
             # update omega
-            self.omega *= -float(rprev.T @ (r - rprev) / np.linalg.norm(r - rprev, 2) ** 2)
+            self.omega *= -float(np.vdot(rprev, r - rprev) / np.linalg.norm(r - rprev, 2) ** 2)
         else:
             # set first value of omega in a time step
             self.omega = np.sign(self.omega) * min(abs(self.omega), self.omega_max)

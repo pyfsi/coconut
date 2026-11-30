@@ -31,7 +31,7 @@ These instructions describe the setup of CoCoNuT on Linux. The package has not b
 
 -   `python>=3.11.5` 
 -   `numpy>=1.24.3`
--   `scipy>=1.11.1`
+-   `scipy>=1.12`
 -   `pandas>=2.0.3` (required for [Kratos solver wrapper](coupling_components/solver_wrappers/kratos_structure/kratos_structure.md))
 -   `matplotlib>=3.7.2` (recommended)
 

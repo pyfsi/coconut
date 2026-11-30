@@ -83,26 +83,26 @@ class CoupledSolverIBQN(CoupledSolver):
         self.finalize_iteration(r)
         # coupling iteration loop
         while not self.convergence_criterion.is_satisfied():
-            if not self.model_s.is_ready() or not self.model_f.is_ready:
+            if not self.model_s.is_ready() or not self.model_f.is_ready():
                 dx = self.omega * r
             else:
                 mf = LinearOperator((self.w, self.u), self.lop_f)
                 ms = LinearOperator((self.u, self.w), self.lop_s)
                 a = iu - ms @ mf
                 b = (xt - self.x).get_interface_data() + ms @ (yt - self.y).get_interface_data()
-                dx_sol, exitcode = gmres(a, b, tol=self.rtol, atol=self.atol, maxiter=20, callback=self.callback)
+                dx_sol, exitcode = gmres(a, b, rtol=self.rtol, atol=self.atol, maxiter=20, callback=self.callback)
                 if exitcode != 0:
                     RuntimeError('GMRES failed')
                 dx.set_interface_data(dx_sol)
             self.x += dx
             yt = self.solver_wrappers[0].solve_solution_step(self.x.copy()).copy()
             self.model_f.add(self.x.copy(), yt.copy())
-            if not self.model_s.is_ready() or not self.model_f.is_ready:
+            if not self.model_s.is_ready() or not self.model_f.is_ready():
                 dy = yt - self.y
             else:
                 a = iw - mf @ ms
                 b = (yt - self.y).get_interface_data() + mf @ (xt - self.x).get_interface_data()
-                dy_sol, exitcode = gmres(a, b, tol=self.rtol, atol=self.atol, maxiter=20, callback=self.callback)
+                dy_sol, exitcode = gmres(a, b, rtol=self.rtol, atol=self.atol, maxiter=20, callback=self.callback)
                 if exitcode != 0:
                     RuntimeError('GMRES failed')
                 dy.set_interface_data(dy_sol)
