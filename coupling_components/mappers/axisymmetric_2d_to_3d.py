@@ -24,6 +24,8 @@ class MapperAxisymmetric2DTo3D(MapperTransformer):
         self.dir_r = dirs.index(self.settings['direction_radial'])
         self.dir_3d = ({0, 1, 2} - {self.dir_a, self.dir_r}).pop()
         self.angle = self.settings.get('angle', 360)  # angle is set in degrees
+        self.angle_min = self.settings.get("angle_min", -0.5 * self.angle)
+        self.angle_max = self.settings.get("angle_max", 0.5 * self.angle)
         self.n_from = self.n_to = None
         self.theta = None
 
@@ -42,26 +44,22 @@ class MapperAxisymmetric2DTo3D(MapperTransformer):
             n_out = self.n_t * n_in
             self.n_from = n_in
             self.n_to = n_out
+            angle_min = self.angle_min
+            angle_max = self.angle_max
+            n_t = self.n_t
 
             coords_in = np.column_stack((mp_in.x0, mp_in.y0, mp_in.z0))
 
             coords_out = np.zeros((n_out, 3))
             ids_out = np.arange(n_out)
-            self.theta = np.zeros(n_out)
 
-            for i_t in range(self.n_t):  # new nodes ordered per theta
-                if self.angle == 360:
-                    theta = -np.radians(self.angle / 2) + i_t * np.radians(self.angle) / self.n_t
-                else:
-                    theta = -np.radians(self.angle / 2) + i_t * np.radians(self.angle) / (self.n_t - 1)
-                i_start = i_t * n_in
-                i_end = (i_t + 1) * n_in
+            ## new version
+            theta = np.radians(np.linspace(angle_min, angle_max, n_t))
+            self.theta = np.repeat(theta, n_in)
 
-                coords_out[i_start: i_end, self.dir_a] = coords_in[:, self.dir_a]
-                coords_out[i_start: i_end, self.dir_r] = np.cos(theta) * coords_in[:, self.dir_r]
-                coords_out[i_start: i_end, self.dir_3d] = np.sin(theta) * coords_in[:, self.dir_r]
-
-                self.theta[i_start: i_end] = theta
+            coords_out[:, self.dir_a] = np.tile(coords_in[:, self.dir_a], n_t)
+            coords_out[:, self.dir_r] = np.cos(self.theta) * np.tile(coords_in[:, self.dir_r], n_t)
+            coords_out[:, self.dir_3d] = np.sin(self.theta) * np.tile(coords_in[:, self.dir_r], n_t)
 
             model.create_model_part(model_part_name_out, coords_out[:, 0],
                                     coords_out[:, 1], coords_out[:, 2], ids_out)
