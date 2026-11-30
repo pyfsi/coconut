@@ -1118,7 +1118,7 @@ class Animation(Figure):
         :return: FuncAnimation instance
         """
         self.animation = ani.FuncAnimation(self.figure, self.update, frames=self.determine_frames,
-                                           save_count=self.determine_save_count(), init_func=self.initialize,
+                                           save_count=int(self.determine_save_count()), init_func=self.initialize,
                                            interval=interval, repeat=repeat, blit=blit, **kwargs)
 
     def determine_save_count(self):
