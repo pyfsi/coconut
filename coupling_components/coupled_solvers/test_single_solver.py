@@ -128,8 +128,8 @@ class CoupledSolverTestSingleSolver(CoupledSolver):
             self.y = self.solver_wrapper.get_interface_output()
 
         if self.write_results:
-            self.complete_solution_x = self.x.get_interface_data().reshape(-1, 1)
-            self.complete_solution_y = self.y.get_interface_data().reshape(-1, 1)
+            self.complete_solution_x = [self.x.get_interface_data().reshape(-1, 1)]
+            self.complete_solution_y = [self.y.get_interface_data().reshape(-1, 1)]
         self.start_run_time = time.time()  # start of calculation
         self.init_time = self.start_run_time - self.start_init_time  # duration of initialization
 
