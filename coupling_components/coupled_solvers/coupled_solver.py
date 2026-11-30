@@ -134,12 +134,12 @@ class CoupledSolver(Component):
                 self.info = f'{datetime.now().strftime("%Y-%m-%d %H:%M:%S")} : ' \
                             f'start calculation of time step {self.timestep_start_current} on {socket.gethostname()}\n'
                 if self.debug:
-                    self.complete_solution_x = np.empty((self.x.get_interface_data().shape[0], 0))
-                    self.complete_solution_y = np.empty((self.y.get_interface_data().shape[0], 0))
-                    self.complete_solution_r = np.empty((self.x.get_interface_data().shape[0], 0))
+                    self.complete_solution_x = [np.empty((self.x.get_interface_data().shape[0], 0))]
+                    self.complete_solution_y = [np.empty((self.y.get_interface_data().shape[0], 0))]
+                    self.complete_solution_r = [np.empty((self.x.get_interface_data().shape[0], 0))]
                 else:
-                    self.complete_solution_x = self.x.get_interface_data().reshape(-1, 1)
-                    self.complete_solution_y = self.y.get_interface_data().reshape(-1, 1)
+                    self.complete_solution_x = [self.x.get_interface_data().reshape(-1, 1)]
+                    self.complete_solution_y = [self.y.get_interface_data().reshape(-1, 1)]
 
         self.start_run_time = time.time()  # start of calculation
         self.init_time = self.start_run_time - self.start_init_time  # duration of initialization
@@ -177,11 +177,9 @@ class CoupledSolver(Component):
         if self.write_results:
             self.residual[self.time_step - self.timestep_start_global - 1].append(r.norm())
             if self.debug:
-                self.complete_solution_x = np.hstack((self.complete_solution_x,
-                                                      self.x.get_interface_data().reshape(-1, 1)))
-                self.complete_solution_y = np.hstack((self.complete_solution_y,
-                                                      self.y.get_interface_data().reshape(-1, 1)))
-                self.complete_solution_r = np.hstack((self.complete_solution_r, r.get_interface_data().reshape(-1, 1)))
+                self.complete_solution_x.append(self.x.get_interface_data().reshape(-1, 1))
+                self.complete_solution_y.append(self.y.get_interface_data().reshape(-1, 1))
+                self.complete_solution_r.append(r.get_interface_data().reshape(-1, 1))
                 self.output_solution_step()
 
     def finalize_solution_step(self):
@@ -213,16 +211,15 @@ class CoupledSolver(Component):
         self.iterations.append(self.iteration)
         if self.write_results:
             if not self.debug:
-                self.complete_solution_x = np.hstack((self.complete_solution_x,
-                                                      self.x.get_interface_data().reshape(-1, 1)))
-                self.complete_solution_y = np.hstack((self.complete_solution_y,
-                                                      self.y.get_interface_data().reshape(-1, 1)))
+                self.complete_solution_x.append(self.x.get_interface_data().reshape(-1, 1))
+                self.complete_solution_y.append(self.y.get_interface_data().reshape(-1, 1))
 
         # output save results
         if self.write_results != 0 and (self.time_step % self.write_results == 0 or
                                         (self.save_restart != 0 and self.time_step % self.save_restart == 0)):
             self.time_allocation.update(self.get_time_allocation())
-            output = {'solution_x': self.complete_solution_x, 'solution_y': self.complete_solution_y,
+            output = {'solution_x': np.hstack(self.complete_solution_x),
+                      'solution_y': np.hstack(self.complete_solution_y),
                       'interface_x': self.x, 'interface_y': self.y, 'iterations': self.iterations,
                       'residual': self.residual, 'run_time': self.run_time + self.run_time_previous,
                       'time_allocation': self.time_allocation, 'delta_t': self.delta_t,
@@ -230,7 +227,7 @@ class CoupledSolver(Component):
             if not self.anonymous:
                 output['info'] = self.info
             if self.debug:
-                output.update({'solution_r': self.complete_solution_r})
+                output.update({'solution_r': np.hstack(self.complete_solution_r)})
             with open(self.case_name + '_results.pickle', 'wb') as file:
                 pickle.dump(output, file)
 
@@ -312,10 +309,10 @@ class CoupledSolver(Component):
         if self.debug != ('solution_r' in results_data.keys()):
             raise ValueError(f'Value of debug attribute in {self.__class__.__name__} can not be changed upon restart')
         self.timestep_start_global = results_data['timestep_start']
-        self.complete_solution_x = results_data['solution_x'][:, :self.timestep_start_current
-                                                              - self.timestep_start_global + 1]
-        self.complete_solution_y = results_data['solution_y'][:, :self.timestep_start_current
-                                                              - self.timestep_start_global + 1]
+        self.complete_solution_x = [results_data['solution_x'][:, :self.timestep_start_current
+                                                               - self.timestep_start_global + 1]]
+        self.complete_solution_y = [results_data['solution_y'][:, :self.timestep_start_current
+                                                               - self.timestep_start_global + 1]]
         self.x = results_data['interface_x']
         self.y = results_data['interface_y']
         self.iterations = results_data['iterations'][:self.timestep_start_current - self.timestep_start_global]
@@ -327,7 +324,7 @@ class CoupledSolver(Component):
             f' restart calculation from time step {self.timestep_start_current} on {socket.gethostname()}\n'
         if self.debug:
             tools.print_info(f'Restart in debug mode may not append results to pickle file correctly', layout='warning')
-            self.complete_solution_r = results_data['solution_r']
+            self.complete_solution_r = [results_data['solution_r']]
         return results_data
 
     def print_summary(self, time_allocation):
