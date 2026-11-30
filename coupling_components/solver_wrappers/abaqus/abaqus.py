@@ -66,8 +66,12 @@ class SolverWrapperAbaqus(SolverWrapper):
             idx = item['model_part'].rindex('_nodes')
             self.mp_out.append(item['model_part'][:idx])
         self.ramp = int(self.settings.get('ramp', 0))  # 0 or 1 required to substitute in user-subroutines (FORTRAN)
-        self.n_prestress = int(self.settings.get("n_prestress", 0))
         self.inc = int(self.settings.get("increment", 1))
+
+        # prerun variables
+        self.prerun_input_file = self.settings.get('prerun_input_file', None)
+        self.n_presteps = int(self.settings.get("n_presteps", 0))
+        self.prerun_arg = ""
 
         # environment file parameters
         self.link_sl = None
@@ -93,7 +97,7 @@ class SolverWrapperAbaqus(SolverWrapper):
                     outfile.write(line)
 
         # create start and restart file
-        step_start = self.timestep_start + self.n_prestress
+        step_start = self.timestep_start + self.n_presteps
         case_inp_path = os.path.join(self.dir_csm, self.input_file)
         start_inp_path = os.path.join(self.dir_csm, f'CSM_Time{step_start}.inp')
         restart_inp_path = os.path.join(self.dir_csm, 'CSM_Restart.inp')
@@ -111,6 +115,14 @@ class SolverWrapperAbaqus(SolverWrapper):
         os.mkdir(path_libusr)
         shutil.rmtree(os.path.join('/tmp', self.unique_tmp_dir), ignore_errors=True)
         os.mkdir(os.path.join('/tmp', self.unique_tmp_dir))  # create tmp-directory
+
+        # execute prerun file if exists
+        if self.prerun_input_file:
+            initial_result_name = "CSM_Initial"
+            self.prerun_arg = f"oldjob={initial_result_name} " # empty space must be there
+            prerun_cmd = f'abaqus job={initial_result_name} input={self.prerun_input_file} ' \
+                         f'cpus=1 output_precision=full interactive >> {self.logfile} 2>&1'
+            subprocess.run(prerun_cmd, shell=True, cwd=self.dir_csm, executable='/bin/bash', env=self.env)
 
         # prepare Abaqus USRInit.f
         if self.timestep_start == 0:  # run USRInit only for new calculation
@@ -139,15 +151,15 @@ class SolverWrapperAbaqus(SolverWrapper):
             self.print_log(f'\n### Get load integration points using usrInit.f ###')
             cmd1 = f'rm -f CSM_Time{step_start}Surface*Faces.dat ' \
                    f'CSM_Time{step_start}Surface*FacesBis.dat'
-            cmd2 = f'abaqus job=CSM_Time{step_start + 1} input=CSM_Time{step_start} ' \
+            cmd2 = f'abaqus job=CSM_Time{step_start + 1} input=CSM_Time{step_start} {self.prerun_arg}' \
                    f'cpus=1 output_precision=full interactive >> {self.logfile} 2>&1'
             commands = cmd1 + '; ' + cmd2
             subprocess.run(commands, shell=True, cwd=self.dir_csm, executable='/bin/bash', env=self.env)
 
             # create elements file per surface
             for mp_id in range(len(self.mp_in)):
-                face_file = os.path.join(self.dir_csm, f'CSM_Time{step_start}Surface{mp_id}Cpu0Faces.dat')
-                output_file = os.path.join(self.dir_csm, f'CSM_Time{step_start}Surface{mp_id}Elements.dat')
+                face_file = os.path.join(self.dir_csm, f'CSM_InitialSurface{mp_id}Cpu0Faces.dat')
+                output_file = os.path.join(self.dir_csm, f'CSM_InitialSurface{mp_id}Elements.dat')
                 self.make_elements(face_file, output_file)
 
         # prepare GetOutput.cpp
@@ -176,7 +188,7 @@ class SolverWrapperAbaqus(SolverWrapper):
 
             for mp_id in range(len(self.mp_out)):
                 path_output = os.path.join(self.dir_csm, f'CSM_Time{step_start + 1}Surface{mp_id}Output.dat')
-                path_nodes = os.path.join(self.dir_csm, f'CSM_Time{step_start}Surface{mp_id}Nodes.dat')
+                path_nodes = os.path.join(self.dir_csm, f'CSM_InitialSurface{mp_id}Nodes.dat')
                 shutil.move(path_output, path_nodes)
 
         # prepare Abaqus USR.f
@@ -215,7 +227,7 @@ class SolverWrapperAbaqus(SolverWrapper):
             mp_name = item['model_part']
 
             # read in elements file
-            elem0_file = os.path.join(self.dir_csm, f'CSM_Time{step_start}Surface{mp_id}Elements.dat')
+            elem0_file = os.path.join(self.dir_csm, f'CSM_InitialSurface{mp_id}Elements.dat')
             elements0 = np.loadtxt(elem0_file)
             n_elem = int(elements0[0, 0])  # elements first item on line 1 contains number of elements
             n_lp = int(elements0[0, 1])  # elements second item on line 1 contains number of total load points
@@ -224,7 +236,7 @@ class SolverWrapperAbaqus(SolverWrapper):
                                  f'the number of elements ({n_elem})')
 
             # read in faces file for load points
-            faces0_file = os.path.join(self.dir_csm, f'CSM_Time{step_start}Surface{mp_id}Cpu0Faces.dat')
+            faces0_file = os.path.join(self.dir_csm, f'CSM_InitialSurface{mp_id}Cpu0Faces.dat')
             faces0 = np.loadtxt(faces0_file)
             if faces0.shape[1] != self.dimensions + 2:
                 raise ValueError(f'Given dimension does not match coordinates')
@@ -261,7 +273,7 @@ class SolverWrapperAbaqus(SolverWrapper):
             mp_name = item['model_part']
 
             # read in nodes file
-            nodes0_file = os.path.join(self.dir_csm, f'CSM_Time{step_start}Surface{mp_id}Nodes.dat')
+            nodes0_file = os.path.join(self.dir_csm, f'CSM_InitialSurface{mp_id}Nodes.dat')
             nodes0 = np.loadtxt(nodes0_file, skiprows=1)  # first line is a header
             n_nodes0 = nodes0.shape[0]
             if nodes0.shape[1] != self.dimensions:
@@ -304,7 +316,7 @@ class SolverWrapperAbaqus(SolverWrapper):
         # write loads (from interface data to a file that will be read by USR.f)
         self.write_loads()
 
-        step_start = self.timestep + self.n_prestress
+        step_start = self.timestep + self.n_presteps
 
         # copy input data for debugging
         if self.debug:
@@ -326,7 +338,7 @@ class SolverWrapperAbaqus(SolverWrapper):
                 time.sleep(60)
                 tools.print_info(f'Starting attempt {attempt}')
             if self.timestep == 1:
-                cmd = f'abaqus job=CSM_Time{step_start} input=CSM_Time{step_start - 1} ' \
+                cmd = f'abaqus job=CSM_Time{step_start} input=CSM_Time{step_start - 1} {self.prerun_arg}' \
                       f'cpus={self.cores} output_precision=full interactive >> {self.logfile} 2>&1'
                 subprocess.run(cmd, shell=True, cwd=self.dir_csm, executable='/bin/bash', env=self.env)
             else:
@@ -419,7 +431,7 @@ class SolverWrapperAbaqus(SolverWrapper):
         is_not_save_time = (self.timestep - 1) % self.save_restart != 0
         is_save_restart_deactivated = self.save_restart == 0
         if is_time_after_start and (is_save_restart_deactivated or is_not_save_time):
-            self.remove_files(self.timestep + self.n_prestress - 1)
+            self.remove_files(self.timestep + self.n_presteps - 1)
 
         # remove files
         is_save_restart_negative = self.save_restart < 0
@@ -428,7 +440,7 @@ class SolverWrapperAbaqus(SolverWrapper):
         if is_save_restart_negative and is_time_passed_save_delay and is_save_time:
             # files from (self.timestep + self.save_restart) may be removed as new restart files are
             # present at current timestep
-            self.remove_files(self.timestep + self.save_restart + self.n_prestress)
+            self.remove_files(self.timestep + self.save_restart + self.n_presteps)
 
         # empty vault
         for f in self.dir_vault.iterdir():
@@ -441,7 +453,7 @@ class SolverWrapperAbaqus(SolverWrapper):
     def finalize(self):
         super().finalize()
         if self.save_restart == 0 or self.timestep % self.save_restart != 0:  # no files needed for restart
-            self.remove_files(self.timestep + self.n_prestress)
+            self.remove_files(self.timestep + self.n_presteps)
         self.dir_vault.rmdir()
 
     def check_software(self):
@@ -479,8 +491,8 @@ class SolverWrapperAbaqus(SolverWrapper):
     # noinspection PyMethodMayBeStatic
     def make_elements(self, face_file, output_file):
         """
-        Reads the CSM_TimeNSurfaceXFaces.dat file created by USRInit.f and converts it to
-        CSM_TimeNSurfaceXElements.dat, formatted such that USR.f can read it. The first line mentions the number of
+        Reads the CSM_InitialSurfaceXFaces.dat file created by USRInit.f and converts it to
+        CSM_InitialSurfaceXElements.dat, formatted such that USR.f can read it. The first line mentions the number of
         elements and load integration points. All lines below contain the element number and cumulative number of
         load integration points. The USR.f uses this to quickly find the correct line to read from the load input files.
         """
@@ -568,12 +580,12 @@ class SolverWrapperAbaqus(SolverWrapper):
             traction = self.interface_input.get_variable_data(mp_name, 'traction')
             data = np.hstack((pressure, traction[:, :self.dimensions]))
             fmt = (self.dimensions + 1) * '%27.17e'  # format of load input file should be exactly this for USR.f
-            shifted_step = self.timestep + self.n_prestress
+            shifted_step = self.timestep + self.n_presteps
             file_name = os.path.join(self.dir_csm, f'CSM_Time{shifted_step}Surface{mp_id}Cpu0Input.dat')
             np.savetxt(file_name, data, fmt=fmt, header=f'{model_part.size}', comments='')
 
             # start of a simulation with ramp, needs an initial load at time 0: set at zero load
-            shifted_start = self.timestep_start + self.n_prestress
+            step_start = self.timestep_start + self.n_presteps
             if self.iteration == 1 and self.timestep == 1 and self.ramp:
-                file_name = os.path.join(self.dir_csm, f'CSM_Time{shifted_start}Surface{mp_id}Cpu0Input.dat')
+                file_name = os.path.join(self.dir_csm, f'CSM_Time{step_start}Surface{mp_id}Cpu0Input.dat')
                 np.savetxt(file_name, data * 0, fmt=fmt, header=f'{model_part.size}', comments='')

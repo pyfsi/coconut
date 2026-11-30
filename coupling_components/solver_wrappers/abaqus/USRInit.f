@@ -72,10 +72,10 @@ C==============================================================================
       END IF
 
       IF (NOEL >= NOEL_PREV(R)) THEN
-         WRITE(FILENAME,'(A,A,I0,A,I0,A,I0,A)')
+         WRITE(FILENAME,'(A,A,A,I0,A,I0,A)')
      &      '|PWD|',
-     &      '/|CSM_dir|/CSM_Time',
-     &      (KSTEP-1),'Surface',(R-1),'Cpu',ID,'Faces.dat'
+     &      '/|CSM_dir|/CSM_Initial',
+     &      'Surface',(R-1),'Cpu',ID,'Faces.dat'
          OPEN(UNIT=UNIT_FACES(R),FILE=FILENAME,POSITION='APPEND')
          WRITE(UNIT_FACES(R),FMT_FACES) NOEL,NPT,COORDS
          CLOSE(UNIT_FACES(R))
@@ -88,7 +88,7 @@ C==============================================================================
       END IF
 
       F = 0
-      
+
       RETURN
       END
 
@@ -100,17 +100,17 @@ C==============================================================================
      &   NOEL,NPT,COORDS,DIRCOS,JLTYP,SNAME)
 
       IMPLICIT NONE
-      
+
       INTEGER D
       PARAMETER (D = |dimension|)
 
       DOUBLE PRECISION ALPHA,T_USER(D),TIME(2),COORDS(D),DIRCOS(D,D)
       CHARACTER(LEN=80) :: SNAME
       INTEGER KSTEP,KINC,NOEL,NPT,JLTYP
-          
+
       T_USER(1) = 1
       T_USER(2:) = 0
       ALPHA = 0
-      
+
       RETURN
       END

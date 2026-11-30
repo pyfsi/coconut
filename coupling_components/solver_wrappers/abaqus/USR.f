@@ -123,10 +123,10 @@ C==============================================================================
       UNIT_ELEM = 101
 
       DO R = 1,S
-         WRITE(FILENAME,'(A,A,I0,A,I0,A)')
+         WRITE(FILENAME,'(A,A,A,I0,A)')
      &      '|PWD|',
-     &      '/|CSM_dir|/CSM_Time',
-     &      (KSTEP-1),'Surface',(R-1),'Elements.dat'
+     &      '/|CSM_dir|/CSM_Initial',
+     &      'Surface',(R-1),'Elements.dat'
 
          OPEN(UNIT=UNIT_ELEM,FILE=FILENAME,STATUS='OLD')
 
