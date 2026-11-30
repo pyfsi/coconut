@@ -83,26 +83,27 @@ def coupling_interface_template(interface_name):
 
 def define_coupling_loads(abq_dict, inp_settings):
     # interface name
-    interface_name = inp_settings["mp_in"][0]
+    interface_names = inp_settings["mp_in"]
 
-    # flag is true if loads list is empty
-    are_loads_empty = len(abq_dict["loads"]) == 0
+    for interface in interface_names:
+        # flag is true if loads list is empty
+        are_loads_empty = len(abq_dict["loads"]) == 0
 
-    # flag is true if interface name is found in loads description
-    are_coupling_loads_defined = re.search(r"[\s]+" + interface_name, abq_dict["loads"])
+        # flag is true if interface name is found in loads description
+        are_coupling_loads_defined = re.search(r"[\s]+" + interface, abq_dict["loads"])
 
-    load_header = []
-    if are_loads_empty:
-        load_header = "** LOADS\n**\n"
+        load_header = ""
+        if are_loads_empty:
+            load_header = "** LOADS\n**\n"
 
-    load_content = []
-    if not are_coupling_loads_defined:
-        load_content = coupling_interface_template(interface_name)
-        load_content += "**\n"
+        load_content = ""
+        if not are_coupling_loads_defined:
+            load_content = coupling_interface_template(interface)
+            load_content += "**\n"
 
-    coupled_load_setting = load_header + load_content
+        coupled_load_setting = load_header + load_content
 
-    abq_dict["loads"] += "".join(coupled_load_setting)
+        abq_dict["loads"] += "".join(coupled_load_setting)
 
 def modify_step_name(abq_dict,):
     check_line = abq_dict["step"]
