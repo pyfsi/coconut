@@ -44,4 +44,4 @@ if __name__ == '__main__':
     loader = TestLoader()
     all_tests = loader.discover('coconut.tests')
     runner = unittest.TextTestRunner(verbosity=2, buffer=True)
-    runner.run(generate_test_suite(keys, all_tests))
+    sys.exit(not runner.run(generate_test_suite(keys, all_tests)).wasSuccessful())
