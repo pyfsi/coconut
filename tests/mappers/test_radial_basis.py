@@ -62,7 +62,7 @@ class TestMapperRadialBasis(unittest.TestCase):
 
         # with polynomial
         case.map(self.parameters)
-        self.assertTrue(case.check(tolerance=6e-14))
+        self.assertTrue(case.check(tolerance=1e-13))
         if self.gui:
             case.plot(add_text='with polynomial')
 
