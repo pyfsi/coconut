@@ -11,6 +11,8 @@ import socket
 
 
 class CoupledSolver(Component):
+    results_appended = False
+
     def __init__(self, parameters):
         super().__init__()
 
@@ -218,18 +220,22 @@ class CoupledSolver(Component):
         if self.write_results != 0 and (self.time_step % self.write_results == 0 or
                                         (self.save_restart != 0 and self.time_step % self.save_restart == 0)):
             self.time_allocation.update(self.get_time_allocation())
-            output = {'solution_x': np.hstack(self.complete_solution_x),
-                      'solution_y': np.hstack(self.complete_solution_y),
-                      'interface_x': self.x, 'interface_y': self.y, 'iterations': self.iterations,
-                      'residual': self.residual, 'run_time': self.run_time + self.run_time_previous,
-                      'time_allocation': self.time_allocation, 'delta_t': self.delta_t,
-                      'timestep_start': self.timestep_start_global, 'case_name': self.case_name}
+            # only the steps since the last write are appended, finalize merges the records
+            solutions = {'solution_x': self.complete_solution_x, 'solution_y': self.complete_solution_y}
+            if self.debug:
+                solutions['solution_r'] = self.complete_solution_r
+            output = {key: np.hstack(value) for key, value in solutions.items()}
+            for key, value in solutions.items():
+                value[:] = [output[key][:, :0]]
+            output.update({'interface_x': self.x, 'interface_y': self.y, 'iterations': self.iterations,
+                           'residual': self.residual, 'run_time': self.run_time + self.run_time_previous,
+                           'time_allocation': self.time_allocation, 'delta_t': self.delta_t,
+                           'timestep_start': self.timestep_start_global, 'case_name': self.case_name})
             if not self.anonymous:
                 output['info'] = self.info
-            if self.debug:
-                output.update({'solution_r': np.hstack(self.complete_solution_r)})
-            with open(self.case_name + '_results.pickle', 'wb') as file:
+            with open(self.case_name + '_results.pickle', 'ab' if self.results_appended else 'wb') as file:
                 pickle.dump(output, file)
+            self.results_appended = True
 
     def finalize(self):
         super().finalize()
@@ -242,6 +248,12 @@ class CoupledSolver(Component):
         # print summary
         if self.solver_level == 0:
             self.print_summary(time_allocation)
+
+        # merge the appended results into one dict
+        if self.results_appended:
+            results = tools.load_results(self.case_name + '_results.pickle')
+            with open(self.case_name + '_results.pickle', 'wb') as file:
+                pickle.dump(results, file)
 
     def load_restart_data(self):
         restart_file_name = self.restart_case + f'_restart_ts{self.timestep_start_current}.pickle'
@@ -300,8 +312,7 @@ class CoupledSolver(Component):
     def load_results_data(self):
         results_file_name = f'{self.case_name}_results.pickle'
         try:
-            with open(results_file_name, 'rb') as results_file:
-                results_data = pickle.load(results_file)
+            results_data = tools.load_results(results_file_name)
         except FileNotFoundError:
             tools.print_info(f'Not able to append results to {results_file_name} because file not found\n'
                              f' Saving results to new file: {results_file_name}', layout='warning')
