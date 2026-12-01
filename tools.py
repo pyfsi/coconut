@@ -203,9 +203,9 @@ def quick_timer(name=None, t=0, n=0, ms=False):
         with tools.quicktimer('test', ms=True):
             a = 1 / 3
     """
-    start_time = time.time()
+    start_time = time.perf_counter()
     yield
-    elapsed_time = time.time() - start_time
+    elapsed_time = time.perf_counter() - start_time
     if ms:
         s = '\n' * n + '\t' * t + f'{elapsed_time * 1000:.2f}ms'
         s.replace(',', ' ')
@@ -223,9 +223,9 @@ def time_initialize(initialize):
         self = args[0]
         if not hasattr(self, 'init_time'):
             self.init_time = 0.0
-        start_time = time.time()
+        start_time = time.perf_counter()
         initialize(*args)
-        self.init_time += time.time() - start_time
+        self.init_time += time.perf_counter() - start_time
 
     return wrapper
 
@@ -236,9 +236,9 @@ def time_solve_solution_step(solve_solution_step):
         self = args[0]
         if not hasattr(self, 'run_time'):
             self.run_time = 0.0
-        start_time = time.time()
+        start_time = time.perf_counter()
         interface_output = solve_solution_step(*args)
-        self.run_time += time.time() - start_time
+        self.run_time += time.perf_counter() - start_time
         return interface_output
 
     return wrapper
@@ -250,9 +250,9 @@ def time_save(output_solution_step):
         self = args[0]
         if not hasattr(self, 'save_time'):
             self.save_time = 0.0
-        start_time = time.time()
+        start_time = time.perf_counter()
         interface_output = output_solution_step(*args)
-        self.save_time += time.time() - start_time
+        self.save_time += time.perf_counter() - start_time
         return interface_output
 
     return wrapper

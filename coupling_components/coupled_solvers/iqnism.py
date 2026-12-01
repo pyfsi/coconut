@@ -64,7 +64,7 @@ class CoupledSolverIQNISM(CoupledSolver):
             if hasattr(self.predictor, 'update_surrogate') and not self.surrogate.dummy:
                 self.predictor.update_surrogate(self.surrogate.get_interface_output())
 
-        self.start_run_time = time.time()  # reset start of calculation
+        self.start_run_time = time.perf_counter()  # reset start of calculation
         self.init_time = self.start_run_time - self.start_init_time  # reset duration of initialization
 
         if self.solver_level == 0:
