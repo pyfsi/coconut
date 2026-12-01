@@ -360,6 +360,21 @@ def import_module(module_name, path):
     return module
 
 
+def load_results(file_name):
+    # results files hold one pickled dict per write; arrays are stacked, other entries are taken from the last one
+    results = {}
+    with open(file_name, 'rb') as file:
+        while True:
+            try:
+                record = pickle.load(file)
+            except EOFError:
+                return results
+            for key, value in record.items():
+                if isinstance(value, np.ndarray) and key in results:
+                    value = np.hstack((results[key], value))
+                results[key] = value
+
+
 def write_env():
     """
     function to write all the environment variables as dict in a env.pickle file

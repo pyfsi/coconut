@@ -1,5 +1,4 @@
 import collections.abc
-import pickle
 import warnings
 from fractions import Fraction
 
@@ -13,8 +12,7 @@ from coconut.data_structure import variables_dimensions
 class PostProcess:
     def __init__(self, pickle_file_path: str):
         self.pickle_file_path = pickle_file_path
-        with open(self.pickle_file_path, 'rb') as f:
-            self.data = pickle.load(f)
+        self.data = tools.load_results(self.pickle_file_path)
         self.debug_run = False
         self.solutions = [self.data['solution_x'], self.data['solution_y']]
         if 'solution_r' in self.data:
