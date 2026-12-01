@@ -16,7 +16,7 @@ class CoupledSolver(Component):
 
         self.parameters = parameters
         self.settings = parameters['settings']
-        self.start_init_time = time.time()  # start of initialization
+        self.start_init_time = time.perf_counter()  # start of initialization
 
         # deprecated parameters
         if 'save_results' in self.settings:
@@ -141,7 +141,7 @@ class CoupledSolver(Component):
                     self.complete_solution_x = self.x.get_interface_data().reshape(-1, 1)
                     self.complete_solution_y = self.y.get_interface_data().reshape(-1, 1)
 
-        self.start_run_time = time.time()  # start of calculation
+        self.start_run_time = time.perf_counter()  # start of calculation
         self.init_time = self.start_run_time - self.start_init_time  # duration of initialization
 
     def initialize_solution_step(self):
@@ -360,7 +360,7 @@ class CoupledSolver(Component):
         tools.print_info(out)
 
     def get_time_allocation(self):
-        self.run_time = time.time() - self.start_run_time  # duration of calculation
+        self.run_time = time.perf_counter() - self.start_run_time  # duration of calculation
         time_allocation = {'total': self.run_time + self.init_time}
         for time_type in ('init_time', 'run_time', 'save_time'):
             time_allocation_sub = time_allocation[time_type] = {}
