@@ -70,8 +70,9 @@ class SolverWrapperAbaqus(SolverWrapper):
 
         # prerun variables
         self.prerun_input_file = self.settings.get('prerun_input_file', None)
-        self.n_presteps = int(self.settings.get("n_presteps", 0))
+        self.n_prestep = int(self.settings.get("n_prestep", 0))
         self.prerun_arg = ""
+        self.use_pre_result = self.settings.get('use_pre_result', False)
 
         # environment file parameters
         self.link_sl = None
@@ -97,7 +98,7 @@ class SolverWrapperAbaqus(SolverWrapper):
                     outfile.write(line)
 
         # create start and restart file
-        step_start = self.timestep_start + self.n_presteps
+        step_start = self.timestep_start + self.n_prestep
         case_inp_path = os.path.join(self.dir_csm, self.input_file)
         start_inp_path = os.path.join(self.dir_csm, f'CSM_Time{step_start}.inp')
         restart_inp_path = os.path.join(self.dir_csm, 'CSM_Restart.inp')
@@ -120,9 +121,11 @@ class SolverWrapperAbaqus(SolverWrapper):
         if self.prerun_input_file:
             initial_result_name = "CSM_Initial"
             self.prerun_arg = f"oldjob={initial_result_name} " # empty space must be there
-            prerun_cmd = f'abaqus job={initial_result_name} input={self.prerun_input_file} ' \
-                         f'cpus=1 output_precision=full interactive >> {self.logfile} 2>&1'
-            subprocess.run(prerun_cmd, shell=True, cwd=self.dir_csm, executable='/bin/bash', env=self.env)
+            if not self.use_pre_result:
+                prerun_cmd = f'abaqus job={initial_result_name} input={self.prerun_input_file} ' \
+                            f'cpus=1 output_precision=full interactive >> {self.logfile} 2>&1'
+                subprocess.run(prerun_cmd, shell=True, cwd=self.dir_csm, executable='/bin/bash', env=self.env)
+
 
         # prepare Abaqus USRInit.f
         if self.timestep_start == 0:  # run USRInit only for new calculation
@@ -316,7 +319,7 @@ class SolverWrapperAbaqus(SolverWrapper):
         # write loads (from interface data to a file that will be read by USR.f)
         self.write_loads()
 
-        step_start = self.timestep + self.n_presteps
+        step_start = self.timestep + self.n_prestep
 
         # copy input data for debugging
         if self.debug:
@@ -431,7 +434,7 @@ class SolverWrapperAbaqus(SolverWrapper):
         is_not_save_time = (self.timestep - 1) % self.save_restart != 0
         is_save_restart_deactivated = self.save_restart == 0
         if is_time_after_start and (is_save_restart_deactivated or is_not_save_time):
-            self.remove_files(self.timestep + self.n_presteps - 1)
+            self.remove_files(self.timestep + self.n_prestep - 1)
 
         # remove files
         is_save_restart_negative = self.save_restart < 0
@@ -440,7 +443,7 @@ class SolverWrapperAbaqus(SolverWrapper):
         if is_save_restart_negative and is_time_passed_save_delay and is_save_time:
             # files from (self.timestep + self.save_restart) may be removed as new restart files are
             # present at current timestep
-            self.remove_files(self.timestep + self.save_restart + self.n_presteps)
+            self.remove_files(self.timestep + self.save_restart + self.n_prestep)
 
         # empty vault
         for f in self.dir_vault.iterdir():
@@ -453,7 +456,7 @@ class SolverWrapperAbaqus(SolverWrapper):
     def finalize(self):
         super().finalize()
         if self.save_restart == 0 or self.timestep % self.save_restart != 0:  # no files needed for restart
-            self.remove_files(self.timestep + self.n_presteps)
+            self.remove_files(self.timestep + self.n_prestep)
         self.dir_vault.rmdir()
 
     def check_software(self):
@@ -580,12 +583,12 @@ class SolverWrapperAbaqus(SolverWrapper):
             traction = self.interface_input.get_variable_data(mp_name, 'traction')
             data = np.hstack((pressure, traction[:, :self.dimensions]))
             fmt = (self.dimensions + 1) * '%27.17e'  # format of load input file should be exactly this for USR.f
-            shifted_step = self.timestep + self.n_presteps
+            shifted_step = self.timestep + self.n_prestep
             file_name = os.path.join(self.dir_csm, f'CSM_Time{shifted_step}Surface{mp_id}Cpu0Input.dat')
             np.savetxt(file_name, data, fmt=fmt, header=f'{model_part.size}', comments='')
 
             # start of a simulation with ramp, needs an initial load at time 0: set at zero load
-            step_start = self.timestep_start + self.n_presteps
+            step_start = self.timestep_start + self.n_prestep
             if self.iteration == 1 and self.timestep == 1 and self.ramp:
                 file_name = os.path.join(self.dir_csm, f'CSM_Time{step_start}Surface{mp_id}Cpu0Input.dat')
                 np.savetxt(file_name, data * 0, fmt=fmt, header=f'{model_part.size}', comments='')
