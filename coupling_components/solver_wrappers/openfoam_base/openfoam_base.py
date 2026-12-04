@@ -275,17 +275,14 @@ class SolverWrapperOpenFoamBase(SolverWrapper):
             if self.print_coupling_convergence and self.coupling_convergence:
                 tools.print_info(f'{self.__class__.__name__} converged')
 
-        # read data from OpenFOAM
-        self._read_node_output()
+        # store node data from OpenFOAM to interface
+        self._store_node_output()
 
         # copy output data for debugging
         if self.debug:
             for boundary in self.boundary_names:
-                post_process_time_folder = os.path.join(self.working_directory,
-                                                        f'postProcessing/coconut_{boundary}/surface',
-                                                        self.cur_timestamp)
-                for file in (f'{self.wall_shear_stress_variable}_patch_{boundary}{self.fext}',
-                             f'p_patch_{boundary}{self.fext}'):
+                post_process_time_folder, stress_files = self.get_postprocess_dirs(boundary)
+                for file in stress_files:
                     path = os.path.join(post_process_time_folder, file)
                     iter_path = os.path.join(post_process_time_folder,
                                              f'{file[:-len(self.fext)]}_{self.iteration}{self.fext}')
@@ -303,9 +300,7 @@ class SolverWrapperOpenFoamBase(SolverWrapper):
 
         if not self.debug:
             for boundary in self.boundary_names:
-                post_process_time_folder = os.path.join(self.working_directory,
-                                                        f'postProcessing/coconut_{boundary}/surface',
-                                                        self.cur_timestamp)
+                post_process_time_folder, _ = self.get_postprocess_dirs(boundary)
                 shutil.rmtree(post_process_time_folder)
 
         self.coco_messages.send_message('save')
@@ -330,7 +325,7 @@ class SolverWrapperOpenFoamBase(SolverWrapper):
                 post_process_folder = os.path.join(self.working_directory, f'postProcessing/coconut_{boundary}')
                 shutil.rmtree(post_process_folder, ignore_errors=True)
 
-    # === functions to be defined in each wrapper version ===
+    # === functions to be (re-)defined in each wrapper version ===
     def read_face_centres(self, boundary_name, nfaces):
         raise NotImplementedError('Base class method is called, should be implemented in derived class')
 
@@ -343,6 +338,27 @@ class SolverWrapperOpenFoamBase(SolverWrapper):
     def kinematic_conversion(self):
         raise NotImplementedError('Base class method is called, should be implemented in derived class')
 
+    def get_postprocess_dirs(self, boundary):
+        post_process_time_folder = os.path.join(self.working_directory,
+                                                f'postProcessing/coconut_{boundary}/surface',
+                                                self.cur_timestamp)
+        stress_files = [f'{self.wall_shear_stress_variable}_patch_{boundary}{self.fext}',
+                        f'p_patch_{boundary}{self.fext}']
+        return post_process_time_folder, stress_files
+
+    def read_node_output(self, boundary, nfaces):
+        post_process_time_folder, stress_files = self.get_postprocess_dirs(boundary)
+        wss_path = os.path.join(post_process_time_folder, stress_files[0])
+        p_path = os.path.join(post_process_time_folder, stress_files[1])
+
+        # check if the pressure and wall shear stress files completed by openfoam
+        self._check_output_file(wss_path, nfaces)
+        wss_tmp = np.loadtxt(wss_path, comments='#')[:, 3:] # 4:
+        self._check_output_file(p_path, nfaces)
+        p_tmp = np.loadtxt(p_path, comments='#')[:, 3] # 3
+
+        return wss_tmp, p_tmp
+
     # === functions used only in this class ===
     def _write_cell_centres(self):
         check_call('postProcess -func writeCellCentres -time 0 &> log.writeCellCentres;', cwd=self.working_directory,
@@ -352,17 +368,15 @@ class SolverWrapperOpenFoamBase(SolverWrapper):
         # pressure and wall shear stress files are removed to avoid openfoam to append data in the new iteration
         for boundary in self.boundary_names:
             # specify location of pressure and traction
-            post_process_time_folder = os.path.join(self.working_directory,
-                                                    f'postProcessing/coconut_{boundary}/surface', self.cur_timestamp)
-            for file in (f'{self.wall_shear_stress_variable}_patch_{boundary}{self.fext}',
-                         f'p_patch_{boundary}{self.fext}'):
+            post_process_time_folder, stress_files = self.get_postprocess_dirs(boundary)
+            for file in stress_files:
                 path = os.path.join(post_process_time_folder, file)
                 if os.path.isfile(path):
                     os.remove(path)
 
-    def _read_node_output(self):
+    def _store_node_output(self):
         """
-        reads the pressure and wall shear stress from the <case directory>/postProcessing for serial and parallel. In
+        store the pressure and wall shear stress from the <case directory>/postProcessing. In
         case of parallel, it uses mp.sequence (using faceProcAddressing) to map the values to the face centres.
 
         :return:
@@ -372,17 +386,8 @@ class SolverWrapperOpenFoamBase(SolverWrapper):
             mp_name = f'{boundary}_output'
             mp = self.model.get_model_part(mp_name)
             nfaces = mp.size
-            post_process_time_folder = os.path.join(self.working_directory,
-                                                    f'postProcessing/coconut_{boundary}/surface', self.cur_timestamp)
-            wss_filename = os.path.join(post_process_time_folder,
-                                        f'{self.wall_shear_stress_variable}_patch_{boundary}{self.fext}')
-            pres_filepath = os.path.join(post_process_time_folder, f'p_patch_{boundary}{self.fext}')
 
-            # check if the pressure and wall shear stress files completed by openfoam and read data
-            self._check_output_file(wss_filename, nfaces)
-            wss_tmp = np.loadtxt(wss_filename, comments='#')[:, 3:]
-            self._check_output_file(pres_filepath, nfaces)
-            pres_tmp = np.loadtxt(pres_filepath, comments='#')[:, 3]
+            wss_tmp, p_tmp = self.read_node_output(boundary, nfaces)
 
             if self.settings['parallel']:
                 pos_list = self.mp_out_reconstruct_seq_dict[mp_name]
@@ -390,10 +395,10 @@ class SolverWrapperOpenFoamBase(SolverWrapper):
                 pos_list = [pos for pos in range(0, nfaces)]
 
             wall_shear_stress = np.empty_like(wss_tmp)
-            pressure = np.empty((pres_tmp.size, 1))
+            pressure = np.empty((p_tmp.size, 1))
 
             wall_shear_stress[pos_list] = wss_tmp[:, ]
-            pressure[pos_list, 0] = pres_tmp
+            pressure[pos_list, 0] = p_tmp
 
             self.interface_output.set_variable_data(mp_name, 'traction', -wall_shear_stress * self.density_for_traction)
             self.interface_output.set_variable_data(mp_name, 'pressure', pressure * self.density_for_pressure)
@@ -409,8 +414,8 @@ class SolverWrapperOpenFoamBase(SolverWrapper):
         from 0/pointDisplacement. The boundary field for boundaries participating in the FSI coupling is modified to
         supply the boundary displacement field from structural solver. If the OpenFOAM solver is run in parallel,
         the field is subsequently decomposed using the command: decomposePar.
-       :return:
-       """
+        :return:
+        """
         if not self.settings['parallel']:
             pointdisp_filename_ref = os.path.join(self.working_directory, '0/pointDisplacement')
             pointdisp_filename = os.path.join(self.working_directory, 'constant/pointDisplacementTmp')
