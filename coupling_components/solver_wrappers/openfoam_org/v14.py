@@ -3,6 +3,7 @@ from coconut import tools
 from coconut.coupling_components.solver_wrappers.openfoam_base import openfoam_base_io as of_io
 
 from os.path import join
+import numpy as np
 
 
 def create(parameters):
@@ -105,3 +106,22 @@ class SolverWrapperOpenFOAM14(SolverWrapperOpenFoamORG):
             self.density_for_pressure = kinematic_conversion['density_correction_for_pressure']
             self.density_for_traction = kinematic_conversion['density_correction_for_traction']
             self.wall_shear_stress_variable = kinematic_conversion['wall_shear_stress_variable']
+
+    def get_postprocess_dirs(self, boundary):
+        post_process_time_folder = join(self.working_directory,
+                                                f'postProcessing/coconut_{boundary}',
+                                                self.cur_timestamp)
+        stress_files = [f"patch({boundary}){self.fext}"]
+        return post_process_time_folder, stress_files
+
+    def read_node_output(self, boundary, nfaces):
+        post_process_time_folder, stress_files = self.get_postprocess_dirs(boundary)
+        stress_path = join(post_process_time_folder, stress_files[0])
+
+        # check if the pressure and wall shear stress files completed by openfoam
+        self._check_output_file(stress_path, nfaces)
+        wss_tmp = np.loadtxt(stress_path, comments='#')[:, 4:]
+        # self._check_output_file(stress_path, nfaces)
+        p_tmp = np.loadtxt(stress_path, comments='#')[:, 3]
+
+        return wss_tmp, p_tmp
