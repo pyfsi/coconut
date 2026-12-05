@@ -269,7 +269,7 @@ class SolverWrapperOpenFoamBase(SolverWrapper):
         self.coco_messages.wait_message('continue_ready')
 
         if self.check_coupling_convergence:
-            # check if OpenFOAM ESI converged early
+            # check if OpenFOAM converged early
             self.coco_messages.wait_message('check_ready')
             self.coupling_convergence = self.coco_messages.check_message('solver_converged')
             if self.print_coupling_convergence and self.coupling_convergence:

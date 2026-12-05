@@ -174,14 +174,56 @@ int main(int argc, char *argv[])
             // PIMPLE corrector loop
             while (pimple.loop())
             {
-                solver.moveMesh();
-                solver.fvModels().correct();
+                if (solver.pimple.flow())
+                {
+                    solver.moveMesh();
+                    solver.motionCorrector();
+                }
+
+                if (solver.pimple.models())
+                {
+                    solver.fvModels().correct();
+                }
+
                 solver.prePredictor();
-                solver.momentumPredictor();
-                solver.thermophysicalPredictor();
-                solver.pressureCorrector();
-                solver.momentumTransportCorrector();
-                solver.thermophysicalTransportCorrector();
+
+                if (solver.pimple.predictTransport())
+                {
+                    if (solver.pimple.flow())
+                    {
+                        solver.momentumTransportPredictor();
+                    }
+                    if (solver.pimple.thermophysics())
+                    {
+                        solver.thermophysicalTransportPredictor();
+                    }
+                }
+
+                if (solver.pimple.flow())
+                {
+                    solver.momentumPredictor();
+                }
+                if (solver.pimple.thermophysics())
+                {
+                    solver.thermophysicalPredictor();
+                }
+
+                if (solver.pimple.flow())
+                {
+                    solver.pressureCorrector();
+                }
+
+                if (solver.pimple.correctTransport())
+                {
+                    if (solver.pimple.flow())
+                    {
+                        solver.momentumTransportCorrector();
+                    }
+                    if (solver.pimple.thermophysics())
+                    {
+                        solver.thermophysicalTransportCorrector();
+                    }
+                }
 
                 // Check coupling convergence
                 if (checkCouplingConvergence && pimple.firstIter())
