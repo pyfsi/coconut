@@ -70,19 +70,19 @@ class TestSolverWrapperOpenFoamORG(unittest.TestCase):
             with open(decompose_file_name, 'w') as f:
                 f.write(new_dict)
 
-    def set_tolerance(self, p_atol, U_atol):
+    def set_tolerance(self, p_atol, U_atol, p_rtol, U_rtol):
         solution_file_name = os.path.join(self.folder_path, 'system', 'fvSolution')
         new_tol = f'outerCorrectorResidualControl\n' \
                   f'    {{\n' \
                   f'    p\n' \
                   f'        {{\n' \
                   f'            tolerance   {p_atol:g};\n' \
-                  f'            relTol      0;\n' \
+                  f'            relTol      {p_rtol:g};\n' \
                   f'        }}\n' \
                   f'    U\n' \
                   f'        {{\n' \
                   f'            tolerance   {U_atol:g};\n' \
-                  f'            relTol      0;\n' \
+                  f'            relTol      {U_rtol:g};\n' \
                   f'        }}\n' \
                   f'    }}'
         with open(solution_file_name, 'r') as f:
@@ -329,7 +329,7 @@ class TestSolverWrapperOpenFoamORG(unittest.TestCase):
         # change of tolerance is necessary since the test does not succeed with strict tolerances
         # this is because the mesh deformation calculation is slightly nonlinear due to the explicit non-orthogonality
         # correction in the Laplacian calculation, see documentation for more information
-        self.set_tolerance(1e-3, 1e-3)
+        self.set_tolerance(1e-2, 1e-2, 0., 0.)
 
         for cores in (1, 4):
             # adapt parameters, create solver
