@@ -76,6 +76,9 @@ class SolverWrapperOpenFoamBase(SolverWrapper):
         self.mp_in_decompose_seq_dict = {}
         self.mp_out_reconstruct_seq_dict = {}
 
+        # wait settings
+        self.max_wait = self.settings.get("max_wait", 100)
+
         if self.residual_variables is not None:
             self._write_residuals_fileheader()
 
@@ -457,8 +460,8 @@ class SolverWrapperOpenFoamBase(SolverWrapper):
     def _check_output_file(self, filename, nfaces):
         counter = 0
         nlines = 0
-        lim = 10000
         sleep_time = 0.01
+        lim = self.max_wait / sleep_time
         while (nlines < nfaces + self.nheaderfooter) and counter < lim:
             if os.path.isfile(filename):
                 with open(filename, 'r') as f:
