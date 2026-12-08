@@ -29,6 +29,10 @@ class MapperAxisymmetric2DTo3D(MapperTransformer):
         self.n_from = self.n_to = None
         self.theta = None
 
+        # point on axis
+        self.point_idx_on_axis = None
+        self.point_idx_mapped = None
+
         # get number of nodes in tangential direction
         self.n_t = self.settings['n_tangential']
         limit = self.angle // 72 + 2
@@ -41,25 +45,47 @@ class MapperAxisymmetric2DTo3D(MapperTransformer):
         if forward:
             mp_in = model.get_model_part(model_part_name_in)
             n_in = mp_in.size
-            n_out = self.n_t * n_in
-            self.n_from = n_in
-            self.n_to = n_out
-            angle_min = self.angle_min
-            angle_max = self.angle_max
             n_t = self.n_t
 
+            # initialize coordinates arrays
             coords_in = np.column_stack((mp_in.x0, mp_in.y0, mp_in.z0))
 
+            # find and omit points that lie close to the symmetry axis
+            point_idx_in = np.arange(0,n_in,1)
+            axis_dir = np.zeros(3)
+            axis_dir[self.dir_a] = 1
+            axis_orig = np.zeros(3)
+            orig_to_coords_in = coords_in - axis_orig
+            cross_product = np.cross(axis_dir, orig_to_coords_in)
+            distance_to_axis = np.linalg.norm(cross_product, axis=1) / np.linalg.norm(axis_dir)
+            point_idx_on_axis = (distance_to_axis<1e-6).nonzero()[-1]
+            point_idx_mapped = np.delete(point_idx_in, point_idx_on_axis, axis=0)
+
+            # calculate number of output coordinates
+            n_points_on_axis = len(point_idx_on_axis)
+            n_out = n_t * (n_in - n_points_on_axis) + n_points_on_axis
             coords_out = np.zeros((n_out, 3))
             ids_out = np.arange(n_out)
 
-            ## new version
-            theta = np.radians(np.linspace(angle_min, angle_max, n_t))
-            self.theta = np.repeat(theta, n_in)
+            # store variables
+            self.n_from = n_in
+            self.n_to = n_out
+            self.point_idx_on_axis = point_idx_on_axis
+            self.point_idx_mapped = point_idx_mapped
 
-            coords_out[:, self.dir_a] = np.tile(coords_in[:, self.dir_a], n_t)
-            coords_out[:, self.dir_r] = np.cos(self.theta) * np.tile(coords_in[:, self.dir_r], n_t)
-            coords_out[:, self.dir_3d] = np.sin(self.theta) * np.tile(coords_in[:, self.dir_r], n_t)
+            # create theta arrays
+            angle_min = self.angle_min
+            angle_max = self.angle_max
+            theta = np.radians(np.linspace(angle_min, angle_max, n_t))
+            self.theta = np.repeat(theta, n_in - n_points_on_axis)
+
+            # map to coordinates out
+            n_mapped = n_out - n_points_on_axis
+            coords_out[:n_mapped, self.dir_a] = np.tile(coords_in[point_idx_mapped, self.dir_a], n_t)
+            coords_in_radial = np.tile(coords_in[point_idx_mapped, self.dir_r], n_t)
+            coords_out[:n_mapped, self.dir_r] = np.cos(self.theta) * coords_in_radial
+            coords_out[:n_mapped, self.dir_3d] = np.sin(self.theta) * coords_in_radial
+            coords_out[n_mapped:,:] = coords_in[point_idx_on_axis,:]
 
             model.create_model_part(model_part_name_out, coords_out[:, 0],
                                     coords_out[:, 1], coords_out[:, 2], ids_out)
@@ -74,14 +100,22 @@ class MapperAxisymmetric2DTo3D(MapperTransformer):
 
         dimensions = variables_dimensions[var]
         data_from = interface_from.get_variable_data(mp_name_from, var)
+        data_to = np.zeros((self.n_to, 3))
         if dimensions == 1:
-            data_to = np.tile(data_from, (self.n_t, 1))
+            data_mapped = np.tile(data_from[self.point_idx_mapped,:], (self.n_t,1))
+            data_on_axis = data_from[self.point_idx_on_axis,:]
+            data_to = np.vstack(data_mapped, data_on_axis)
         elif dimensions == 3:
-            data_to = np.tile(data_from, (self.n_t, 1))
-            r = data_to[:, self.dir_r].copy()
-            data_to[:, self.dir_r] = r * np.cos(self.theta)
-            data_to[:, self.dir_3d] = r * np.sin(self.theta)
+            data_mapped = np.tile(data_from[self.point_idx_mapped,:], (self.n_t,1))
+            data_on_axis = data_from[self.point_idx_on_axis,:]
+            n_mapped = self.n_to - len(self.point_idx_on_axis)
+            data_to[:n_mapped, self.dir_r] = data_mapped[:,self.dir_r] * np.cos(self.theta)
+            data_to[:n_mapped, self.dir_3d] = data_mapped[:,self.dir_r] * np.sin(self.theta)
+            data_to[n_mapped:, :] = data_on_axis
         else:
             raise NotImplementedError(
                 f'MapperAxisymmetric2DTo3D not implemented for variable of dimension {dimensions}')
         interface_to.set_variable_data(mp_name_to, var, data_to)
+
+    def calculate_points_on_axis(self):
+        pass
