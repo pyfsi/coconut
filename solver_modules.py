@@ -11,6 +11,9 @@ solver_load_cmd_dict = {
     'ugent_cluster_RHEL8': {
         'fluent_alm.v2024R2': 'ml ANSYS_CFD/2024R2',
         'fluent_alm.v2025R2': 'ml ANSYS_CFD/2025R2',
+        'fluent_alm.v2026R1': 'ml ANSYS_CFD/2026R1',
+        'fluent_alm_axisymm.v2025R2': 'ml ANSYS_CFD/2025R2',
+        'fluent_alm_axisymm.v2026R1': 'ml ANSYS_CFD/2026R1',
         'fluent.v2023R1': 'ml ANSYS_CFD/2023R1',
         'fluent.v2024R1': 'ml ANSYS_CFD/2024R1',
         'fluent.v2024R2': 'ml ANSYS_CFD/2024R2',
@@ -20,7 +23,9 @@ solver_load_cmd_dict = {
         'openfoam.v11': 'ml OpenFOAM/11-foss-2023a && source $FOAM_BASH',
         'abaqus.v2023': 'ml intel/2022b && ml ABAQUS/2023',
         'abaqus.v2024': 'ml intel/2022b && ml ABAQUS/2024',
-        'abaqus_cse.v2025': 'ml ABAQUS/2025'
+        'abaqus_cse.v2025': 'ml ABAQUS/2025',
+        'abaqus_cse.v2026': 'ml ABAQUS/2026',
+        'abaqus_cse_explicit.v2026': 'ml ABAQUS/2026'
     },
     'ugent_hpc': {
         'fluent.v2023R1': 'ml FLUENT/2023R1 ; ml iimpi/2023a ; unset SLURM_GTIDS '
