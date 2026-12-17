@@ -27,7 +27,7 @@ class TestMapperDepth2DTo3D(unittest.TestCase):
         self.parameters['settings']['direction_depth'] = 2
         self.assertRaises(ValueError, create_instance, self.parameters)
 
-        self.parameters['settings']['depth_coorindates'] = 2
+        self.parameters['settings']['coordinates_depth'] = 2
         self.assertRaises(ValueError, create_instance, self.parameters)
 
     def test_initialize(self):
@@ -88,7 +88,7 @@ class TestMapperDepth2DTo3D(unittest.TestCase):
         v_v_from = fun_v(x_from, y_from, z_from)
 
         model = data_structure.Model()
-        model.create_model_part(mp_name_from, x_from, y_from, y_from, np.arange(n_from))
+        model.create_model_part(mp_name_from, x_from, y_from, z_from, np.arange(n_from))
         parameters_from = [{'model_part': mp_name_from, 'variables': [var_s, var_v]}]
         interface_from = data_structure.Interface(parameters_from, model)
         interface_from.set_variable_data(mp_name_from, var_s, v_s_from)

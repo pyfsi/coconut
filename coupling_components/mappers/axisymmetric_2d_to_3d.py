@@ -18,10 +18,12 @@ class MapperAxisymmetric2DTo3D(MapperTransformer):
         dirs = ['x', 'y', 'z']
         if self.settings['direction_axial'] not in dirs:
             raise ValueError(f'Invalid axial direction {self.settings["direction_axial"]}')
-        if self.settings['direction_axial'] not in dirs:
+        if self.settings['direction_radial'] not in dirs:
             raise ValueError(f'Invalid radial direction {self.settings["direction_radial"]}')
         self.dir_a = dirs.index(self.settings['direction_axial'])
         self.dir_r = dirs.index(self.settings['direction_radial'])
+        if self.dir_a == self.dir_r:
+            raise ValueError('Axial and radial directions must be different')
         self.dir_3d = ({0, 1, 2} - {self.dir_a, self.dir_r}).pop()
         self.angle = self.settings.get('angle', 360)  # angle is set in degrees
         self.n_from = self.n_to = None

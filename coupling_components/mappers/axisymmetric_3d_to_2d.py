@@ -29,7 +29,7 @@ class MapperAxisymmetric3DTo2D(MapperAxisymmetric2DTo3D):
         interface_to, mp_name_to, _ = args_to
 
         dimensions = variables_dimensions[var]
-        data_from = interface_from.get_variable_data(mp_name_from, var)
+        data_from = interface_from.get_variable_data(mp_name_from, var).copy()
         data_to = np.zeros((self.n_to, dimensions))
         if dimensions == 1:
             for i_t in range(self.n_t):
