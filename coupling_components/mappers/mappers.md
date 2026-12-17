@@ -184,6 +184,26 @@ For scalar data, the average is taken for each 2D point. For vector data too, ag
 
 More information and JSON settings can be found under [`MapperDepth2DTo3D`](mappers.md#mapperdepth2dto3d).
 
+### `MapperTranslation`
+
+Performs a linear translation along the vector `translation`. Currently, only 3D translations are supported.
+This transformer can be initialized in both directions.
+
+|                  parameter | type | description         |
+|---------------------------:|:----:|---------------------|
+| <nobr>`translation`</nobr> | list | Translation vector. |
+
+### `MapperRotation`
+
+Performs a rotation of `angle` degrees around vector `axis` centered in point `origin`. Currently, only 3D rotations are supported.
+This transformer can be initialized in both directions.
+
+|             parameter | type  | description         |
+|----------------------:|:-----:|---------------------|
+|                `axis` | list  | Axis of rotation.   |
+| <nobr>`origin`</nobr> | list  | Center of rotation. |
+|               `angle` | float | Angle (in degrees). |
+
 
 ## Interpolators
 
