@@ -26,6 +26,8 @@ class SolverWrapperFluent(SolverWrapper):
     # define input and output variables
     accepted_in_var = ['displacement']
     accepted_out_var = ['pressure', 'traction']
+    # aircraft components with a zone motion UDF in fluent.c, in the order expected in the setting moving_zones
+    moving_zone_components = ('wing', 'elevator', 'rudder_left', 'rudder_right', 'aileron_left', 'aileron_right')
 
     @tools.time_initialize
     def __init__(self, parameters):
@@ -70,8 +72,13 @@ class SolverWrapperFluent(SolverWrapper):
             self.thread_ids[thread_name] = None
         self.model_part_thread_ids = {}  # thread IDs corresponding to ModelParts
         self.model = None
-        self.moving_zones = self.settings.get('moving_zones','moving_zone')
-        self.rigid_body_motion_on = self.settings.get('rigid_body_motion',False)
+        # rigid body motion (AWEsim): Fluent cell zones moved with zone motion UDFs, using motion files from AWEbox
+        # currently only for one-way FSI: the FSI dynamic mesh is not set up when rigid body motion is active
+        self.rigid_body_motion_on = self.settings.get('rigid_body_motion', False)
+        self.moving_zones = self.settings.get('moving_zones', [])
+        if self.rigid_body_motion_on and len(self.moving_zones) != len(self.moving_zone_components):
+            raise ValueError(f'With rigid_body_motion, moving_zones must list {len(self.moving_zone_components)} '
+                             f'Fluent cell zone names, in this order: {", ".join(self.moving_zone_components)}')
 
     @tools.time_initialize
     def initialize(self):
@@ -90,12 +97,8 @@ class SolverWrapperFluent(SolverWrapper):
         multiphase = '#t' if self.multiphase else '#f'
         check_coupling_convergence = '#t' if self.check_coupling_convergence else '#f'
 
-        rigid_body_motion_on = '#f'
-        if self.rigid_body_motion_on:
-            rigid_body_motion_on = '#t' 
-        dimension_2D = '#f'
-        if self.dimensions == 2:
-            dimension_2D = '#t'
+        rigid_body_motion_on = '#t' if self.rigid_body_motion_on else '#f'
+        dimension_2D = '#t' if self.dimensions == 2 else '#f'
 
         with open(join(self.dir_src, journal)) as infile:
             with open(join(self.dir_cfd, journal), 'w') as outfile:
@@ -342,8 +345,11 @@ class SolverWrapperFluent(SolverWrapper):
                 cmd = f'cp {join(self.dir_cfd, src)} {join(self.dir_cfd, dst)}'
                 os.system(cmd)
 
-        # wait for AWEbox, let Fluent run, wait for data
-        self.coco_messages.wait_awebox(self.timestep)
+        # with rigid body motion, wait for AWEbox zone motion files
+        if self.rigid_body_motion_on:
+            self.coco_messages.wait_awebox(self.timestep)
+
+        # let Fluent run, wait for data
         self.coco_messages.send_message('continue')
         self.coco_messages.wait_message('continue_ready')
 
@@ -373,7 +379,8 @@ class SolverWrapperFluent(SolverWrapper):
 
             # get face coordinates and ids
             traction_tmp = np.zeros((data.shape[0], 3)) * 0.
-            #traction_tmp[:, :self.dimensions] = data[:, :-1 - self.mnpf] #Traction not used as CSM is not moving with CFD
+            if not self.rigid_body_motion_on:  # with rigid body motion, traction is not passed on: CSM does not move with CFD
+                traction_tmp[:, :self.dimensions] = data[:, :-1 - self.mnpf]
             pressure_tmp = data[:, self.dimensions].reshape(-1, 1)
             ids_tmp = self.get_unique_face_ids(data[:, -self.mnpf:])
 
@@ -446,15 +453,15 @@ class SolverWrapperFluent(SolverWrapper):
                 try:
                     os.remove(join(self.dir_cfd, f'nodes_update_timestep{timestep}_thread{thread_id}.dat'))
                     os.remove(join(self.dir_cfd, f'pressure_traction_timestep{timestep}_thread{thread_id}.dat'))
-                    if (self.save_restart == 0 or timestep % self.save_restart != 0):
-                        os.remove(join(self.dir_cfd, f'move_zone_wing_update_timestep{timestep}.dat')) #TODO: aircraft components harcoded; take them from parameters.json
-                        os.remove(join(self.dir_cfd, f'move_zone_elevator_update_timestep{timestep}.dat'))
-                        os.remove(join(self.dir_cfd, f'move_zone_rudder_left_update_timestep{timestep}.dat'))
-                        os.remove(join(self.dir_cfd, f'move_zone_rudder_right_update_timestep{timestep}.dat'))
-                        os.remove(join(self.dir_cfd, f'move_zone_aileron_left_update_timestep{timestep}.dat'))
-                        os.remove(join(self.dir_cfd, f'move_zone_aileron_right_update_timestep{timestep}.dat'))
                 except OSError:
                     pass
+            # zone motion files from AWEbox are kept at restart time steps
+            if self.rigid_body_motion_on and (self.save_restart == 0 or timestep % self.save_restart != 0):
+                for component in self.moving_zone_components:
+                    try:
+                        os.remove(join(self.dir_cfd, f'move_zone_{component}_update_timestep{timestep}.dat'))
+                    except OSError:
+                        pass
 
     def check_software(self):
         # Fluent version: see set_fluent_version

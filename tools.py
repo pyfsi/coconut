@@ -60,17 +60,16 @@ class CocoMessages:
         return
 
     def wait_awebox(self, timestep):
-        wait = False
         cumul_time = 0
-        filename = f'move_zone_aileron_right_update_timestep{timestep}.dat' #Last file to be written
+        filename = f'move_zone_aileron_right_update_timestep{timestep}.dat'  # last file to be written by AWEbox
         file = join(self.working_directory, filename)
         while not os.path.isfile(file):
             time.sleep(0.001)
             cumul_time += 0.001
             if cumul_time > self.max_wait_time:
                 if self.timed_out_action is not None:
-                    self.timed_out_action(message)
-                raise RuntimeError(f'CoCoNuT timed out, waiting for AWEbox file:' + filename)
+                    self.timed_out_action(filename)
+                raise RuntimeError(f'CoCoNuT timed out, waiting for AWEbox file: {filename}')
         return
 
     def check_message(self, message):
