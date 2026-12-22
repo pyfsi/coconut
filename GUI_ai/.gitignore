@@ -1,0 +1,6 @@
+# login of the GUI (run_gui.sh)
+.private/
+__pycache__/
+.pytest_cache/
+# the .gitignore of the repository ignores "core" (core dumps); this folder is code
+!core/
