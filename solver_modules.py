@@ -12,8 +12,6 @@ solver_load_cmd_dict = {
         'fluent_alm.v2024R2': 'ml ANSYS_CFD/2024R2',
         'fluent_alm.v2025R2': 'ml ANSYS_CFD/2025R2',
         'fluent_alm.v2026R1': 'ml ANSYS_CFD/2026R1',
-        'fluent_alm_axisymm.v2025R2': 'ml ANSYS_CFD/2025R2',
-        'fluent_alm_axisymm.v2026R1': 'ml ANSYS_CFD/2026R1',
         'fluent.v2023R1': 'ml ANSYS_CFD/2023R1',
         'fluent.v2024R1': 'ml ANSYS_CFD/2024R1',
         'fluent.v2024R2': 'ml ANSYS_CFD/2024R2',

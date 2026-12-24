@@ -2,6 +2,7 @@
 file set-batch-options n n n
 (enable-dynamic-mesh-node-ids #t)
 (define unsteady |UNSTEADY|)
+(define two_way |TWO_WAY|)
 (define flow_iterations |FLOW_ITERATIONS|)
 (define check_coupling_convergence |CHECK_COUPLING_CONVERGENCE|)
 (define delta_t |DELTA_T|)
@@ -52,7 +53,7 @@ file set-batch-options n n n
         (rp-var-define 'udf/timestep 0 'int #f)
         (rp-var-define 'udf/iteration 0 'int #f)
         (ti-menu-load-string "define user-defined user-defined-memory 4")
-        (ti-menu-load-string "define user-defined compiled-functions compile \"alm\" y \"alm.c\" \"\" \"\"")
+        (ti-menu-load-string "define user-defined compiled-functions compile \"alm\" y \"alm.c\" \"\" \"alm_common.h\" \"\"")
         (ti-menu-load-string "define user-defined compiled-functions load \"alm\"")
     )
     (ti-menu-load-string (format #f "file read-case-data \"case_timestep~a.cas\"" timestep_start))
@@ -66,7 +67,7 @@ report summary y "report.sum"
 (send_message "case_info_exported")
 ;
 ;   SETUP ALM FUNCTION HOOKS
-(if (= timestep_start 0)
+(if (and two_way (= timestep_start 0))
     (begin
         ; !!! The number of sources changes when other turbulence models are used! (The following line works for the 2-eqn models). This makes everything very case-specific!
         (define string-zones "")
@@ -92,7 +93,9 @@ report summary y "report.sum"
 ;
 ;   ITERATE TO ACTIVATE C_P_R
 (ti-menu-load-string "solve set expert no yes yes no")
-(ti-menu-load-string "solve dual-time-iterate 0 1")
+(if unsteady
+    (ti-menu-load-string "solve dual-time-iterate 0 1")
+)
 (ti-menu-load-string "solve iterate 1")
 ;
 ;   FSI LOOP

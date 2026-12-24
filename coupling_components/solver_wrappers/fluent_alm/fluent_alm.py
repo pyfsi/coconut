@@ -5,6 +5,7 @@ from coconut import tools
 import os
 from os.path import join
 import glob
+import shutil
 import subprocess
 import multiprocessing
 import numpy as np
@@ -46,7 +47,7 @@ class SolverWrapperFluentALM(SolverWrapper):
             raise FileNotFoundError(f'Case file {self.case_file} not found in working directory {self.dir_cfd}')
         elif not os.path.exists(os.path.join(self.dir_cfd, self.data_file)):
             raise FileNotFoundError(f'Data file {self.data_file} not found in working directory {self.dir_cfd}')
-        self.dimensions = 3  # hardcoded, UDF not yet adapted and tested for 2D-cases
+        self.dimensions = self.settings['dimensions']
         self.unsteady = self.settings['unsteady']
         self.flow_iterations = self.settings['flow_iterations']
         self.delta_t = self.settings['delta_t']
@@ -75,11 +76,18 @@ class SolverWrapperFluentALM(SolverWrapper):
         self.alm_settings = self.settings['ALM']
         self.nyarnpoints = None
         self.yarn_diameter = self.alm_settings['yarn_diameter']
-        self.g_eps = self.alm_settings['g_eps']  # shape parameter of force smearing kernel (2D Gaussian)
-        self.n_circ_s = self.alm_settings.get('n_circ_s', 5)  # # circular sampling points for axial velocity sampling
+        self.g_eps = self.alm_settings.get('g_eps', self.yarn_diameter/4.0)  # shape parameter of force smearing kernel
+        self.n_circ_s = self.alm_settings.get('n_circ_s', 5)  # circular sampling points for axial velocity sampling
         self.p_atm = self.alm_settings.get('p_atm', 1e5)
         self.T_atm = self.alm_settings.get('T_atm', 300.)
         self.zone_names = self.alm_settings.get('zone_names', ['fluid'])
+        self.two_way = self.alm_settings.get('two_way', True)
+        if self.dimensions == 2:
+            self.two_way = False
+        self.domain_start_p = self.alm_settings.get('domain_start_p', None)
+        self.domain_start_n = self.alm_settings.get('domain_start_n', None)
+        self.domain_end_p = self.alm_settings.get('domain_end_p', None)
+        self.domain_end_n = self.alm_settings.get('domain_end_n', None)
 
     @tools.time_initialize
     def initialize(self):
@@ -91,6 +99,7 @@ class SolverWrapperFluentALM(SolverWrapper):
         for zone_name in self.zone_names:
             zone_names_str += ' "' + zone_name + '"'
         unsteady = '#t' if self.unsteady else '#f'
+        two_way = '#t' if self.two_way else '#f'
         check_coupling_convergence = '#t' if self.check_coupling_convergence else '#f'
         with open(join(self.dir_src, journal)) as infile:
             with open(join(self.dir_cfd, journal), 'w') as outfile:
@@ -98,44 +107,70 @@ class SolverWrapperFluentALM(SolverWrapper):
                     line = line.replace('|CASE|', join(self.dir_cfd, self.case_file))
                     line = line.replace('|ZONE_NAMES|', zone_names_str)
                     line = line.replace('|UNSTEADY|', unsteady)
+                    line = line.replace('|TWO_WAY|', two_way)
                     line = line.replace('|FLOW_ITERATIONS|', str(self.flow_iterations))
                     line = line.replace('|CHECK_COUPLING_CONVERGENCE|', check_coupling_convergence)
                     line = line.replace('|DELTA_T|', str(self.delta_t_CFD))
                     line = line.replace('|TIMESTEP_START|', str(self.timestep_start))
                     line = line.replace('|SOLVE_FLOW_EVERY|', str(self.CFD_multiplier))
-                    line = line.replace('|END_OF_TIMESTEP_COMMANDS|', self.settings.get('end_of_timestep_commands',
-                                                                                        '\n'))
+                    line = line.replace('|END_OF_TIMESTEP_COMMANDS|',
+                                        self.settings.get('end_of_timestep_commands', '\n'))
                     outfile.write(line)
 
         # read in coordinate file to determine number of points in the yarn
-        # format of file: nyarnpoints+1 rows and self.dimensions columns with x-, y- (and z-) coordinates in m;
+        # format of file: nyarnpoints+1 rows and 3 columns with x-, y- and z- coordinates in m;
         # first row: number of yarn points (nyarnpoints)
         file_name = join(self.dir_cfd, f'coordinates_timestep0.dat')
         with open(file_name, 'r') as f:
             self.nyarnpoints = int(f.readline().strip())
         data = np.loadtxt(file_name, skiprows=1)
-        if data.shape[1] != self.dimensions:
-            raise ValueError('Given dimension does not match coordinates')
+        if data.shape[1] != 3:
+            raise ValueError('Yarn must consist of 3D coordinates')
         if data.shape[0] != self.nyarnpoints:
             raise ValueError(f'Declared number of points ({self.nyarnpoints}) does not match number of rows '
                              f'({data.shape[0]})')
 
         # prepare Fluent UDF
-        udf = f'alm.c'
+        udf = f'alm_common.h'
         with open(join(self.dir_src, udf)) as infile:
             with open(join(self.dir_cfd, udf), 'w') as outfile:
                 for line in infile:
                     line = line.replace('|NYARNPOINTS|', str(self.nyarnpoints))
                     line = line.replace('|YARN_DIAMETER|', str(self.yarn_diameter))
-                    line = line.replace('|G_EPS|', str(self.g_eps))
-                    line = line.replace('|N_CIRC_S|', str(self.n_circ_s))
                     line = line.replace('|DELTA_T|', str(self.delta_t))
                     line = line.replace('|UNSTEADY|', str(int(self.unsteady)))
                     line = line.replace('|P_ATM|', str(self.p_atm))
                     line = line.replace('|T_ATM|', str(self.T_atm))
+                    line = line.replace('|TWO_WAY_COUPLING|', str(int(self.two_way)))
+                    line = line.replace('|G_EPS|', str(self.g_eps))
+                    line = line.replace('|N_CIRC_S|', str(self.n_circ_s))
                     outfile.write(line)
+        shutil.copy(join(self.dir_src, f'alm_{self.dimensions}d.c'), join(self.dir_cfd, 'alm.c'))
 
-        # check number of cores
+        # prepare file for domain check in UDF
+        domain_boundaries = (self.domain_start_p, self.domain_start_n, self.domain_end_p, self.domain_end_n)
+        if all(v is not None and len(v) == 3 for v in domain_boundaries):
+            stacked = np.vstack(domain_boundaries)
+            (self.domain_start_p, self.domain_start_n, self.domain_end_p, self.domain_end_n) = stacked
+
+            # check for zero-length normals or identical boundary points
+            span = self.domain_end_p - self.domain_start_p
+            if np.linalg.norm(span) == 0:
+                raise ValueError('ALM parameters "domain_start_p" and "domain_end_p" cannot be the same point.')
+            if np.linalg.norm(self.domain_start_n) == 0 or np.linalg.norm(self.domain_end_n) == 0:
+                raise ValueError('Boundary normal vectors cannot have zero length.')
+
+            # check that normals point outward relative to the interior span
+            if np.dot(self.domain_start_n, span) > 0:
+                tools.print_info('Warning: Flipping inward-pointing "domain_start_n".', layout='warning')
+                self.domain_start_n = -self.domain_start_n
+            if np.dot(self.domain_end_n, span) < 0:
+                tools.print_info('Warning: Flipping inward-pointing "domain_end_n".', layout='warning')
+                self.domain_end_n = -self.domain_end_n
+
+            np.savetxt(join(self.dir_cfd, 'domain_boundaries.dat'), stacked, fmt='%27.17e')
+
+            # check number of cores
         if self.hosts_file is not None:
             with open(join(self.dir_cfd, self.hosts_file)) as fp:
                 max_cores = len(fp.readlines())
@@ -148,15 +183,12 @@ class SolverWrapperFluentALM(SolverWrapper):
         # start Fluent with journal
         log = join(self.dir_cfd, 'fluent.log')
         cmd1 = f'fluent -r{self.version_bis} {self.dimensions}ddp '
-        cmd2 = f'-t{self.cores} -i {journal}'
+        cmd2 = f'-gu -t{self.cores} -i {journal}'
         cmd3 = f' >> {log} 2>&1'
 
         if self.hosts_file is not None:
             cmd1 += f' -cnf={self.hosts_file} -ssh '
-        if self.settings['fluent_gui']:
-            cmd = cmd1 + cmd2 + cmd3
-        else:
-            cmd = cmd1 + '-gu ' + cmd2 + cmd3
+        cmd = cmd1 + cmd2 + cmd3
         self.fluent_process = subprocess.Popen(cmd, executable='/bin/bash', shell=True, cwd=self.dir_cfd, env=self.env)
 
         # pass on process to coco_messages for polling
@@ -211,7 +243,7 @@ class SolverWrapperFluentALM(SolverWrapper):
 
             # get node coordinates and ids (data file is still in memory), assume that nodes are sorted by connectivity
             coords_tmp = np.zeros((data.shape[0], 3)) * 0.
-            coords_tmp[:, :self.dimensions] = data  # add column z if 2D
+            coords_tmp[:, :3] = data  # add column z if 2D
             ids_tmp = np.arange(self.nyarnpoints).astype(int)  # create node id's
 
             # sort and remove doubles (in fact obsolete)
@@ -238,7 +270,7 @@ class SolverWrapperFluentALM(SolverWrapper):
 
             # get node coordinates and ids (data file is still in memory), assume that nodes are sorted by connectivity
             coords_tmp = np.zeros((data.shape[0], 3)) * 0.
-            coords_tmp[:, :self.dimensions] = data  # add column z if 2D
+            coords_tmp[:, :3] = data  # add column z if 2D
             ids_tmp = np.arange(self.nyarnpoints).astype(int)  # create node id's
 
             # sort and remove doubles (in fact obsolete)
@@ -286,7 +318,6 @@ class SolverWrapperFluentALM(SolverWrapper):
         if self.debug:
             for dct in self.interface_input.parameters:
                 mp_name = dct['model_part']
-                thread_id = self.model_part_thread_ids[mp_name]
                 src = f'coordinates_update_timestep{self.timestep}.dat'
                 dst = f'coordinates_update_timestep{self.timestep}_Iter{self.iteration}.dat'
                 cmd = f'cp {join(self.dir_cfd, src)} {join(self.dir_cfd, dst)}'
@@ -310,7 +341,7 @@ class SolverWrapperFluentALM(SolverWrapper):
             tmp = f'traction_timestep{self.timestep}.dat'
             file_name = join(self.dir_cfd, tmp)
             data = np.loadtxt(file_name, skiprows=1)
-            if data.shape[1] != self.dimensions + 1:
+            if data.shape[1] != 4:
                 raise ValueError('Given dimension does not match coordinates')
 
             # copy output data for debugging
@@ -321,7 +352,7 @@ class SolverWrapperFluentALM(SolverWrapper):
 
             # get face coordinates and ids
             traction_tmp = np.zeros((data.shape[0], 3)) * 0.
-            traction_tmp[:, :self.dimensions] = data[:, :-1]
+            traction_tmp[:, :3] = data[:, :-1]
             ids_tmp = data[:, -1]
 
             # sort and remove doubles
@@ -423,12 +454,8 @@ class SolverWrapperFluentALM(SolverWrapper):
                 z = model_part.z0 + displacement[:, 2]
             tck_u = splprep([x, y, z], s=0, k=3)
             t = np.array(splev(tck_u[1], tck_u[0], der=1)).T
-            if self.dimensions == 2:
-                data = np.rec.fromarrays([x, y, t[:, 0], t[:, 1]])
-                fmt = '%27.17e%27.17e%27.17e%27.17e'
-            else:
-                data = np.rec.fromarrays([x, y, z, t[:, 0], t[:, 1], t[:, 2]])
-                fmt = '%27.17e%27.17e%27.17e%27.17e%27.17e%27.17e'
+            data = np.rec.fromarrays([x, y, z, t[:, 0], t[:, 1], t[:, 2]])
+            fmt = '%27.17e%27.17e%27.17e%27.17e%27.17e%27.17e'
             tmp = f'coordinates_update_timestep{self.timestep}.dat'
             file_name = join(self.dir_cfd, tmp)
             np.savetxt(file_name, data, fmt=fmt, header=f'{model_part.size}', comments='')
@@ -458,12 +485,12 @@ class SolverWrapperFluentALM(SolverWrapper):
             # read in datafile
             tmp = f'nodes_timestep{self.timestep}.dat'
             data = np.loadtxt(join(self.dir_cfd, tmp), skiprows=1)
-            if data.shape[1] != self.dimensions + 1:
+            if data.shape[1] != 4:
                 raise ValueError('Given dimension does not match coordinates')
 
             # get node coordinates and ids
             coords_tmp = np.zeros((data.shape[0], 3)) * 0.
-            coords_tmp[:, :self.dimensions] = data[:, :-1]  # add column z if 2D
+            coords_tmp[:, :3] = data[:, :-1]
             ids_tmp = data[:, -1].astype(int)  # array is flattened
 
             # sort and remove doubles
